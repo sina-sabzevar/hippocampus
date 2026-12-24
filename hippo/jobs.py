@@ -4,6 +4,7 @@ Usage:
   python -m hippo.jobs gapmap    --data data.npz --out runs      # how big is each kind of shift
   python -m hippo.jobs shrink    --data data.npz --out runs      # simulated shrinkage and its controls
   python -m hippo.jobs generator --data data.npz --out runs      # two-stage generator, HarP never seen
+  python -m hippo.jobs baselines --data data.npz --out runs      # BrainAug-style deformation; generator without protocol
 Add --quick for a few-minute check of the whole chain with tiny settings (results are meaningless)."""
 import argparse, os, subprocess, sys
 
@@ -13,7 +14,7 @@ TR = dict(harp="ds=='HarP' and sp=='train'", dryad="ds=='Dryad' and sp=='train'"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("set", choices=["gapmap", "shrink", "generator"])
+    ap.add_argument("set", choices=["gapmap", "shrink", "generator", "baselines"])
     ap.add_argument("--data", required=True); ap.add_argument("--out", required=True)
     ap.add_argument("--seeds", default="0,1,2"); ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
@@ -60,6 +61,20 @@ def main():
         seg("dryad_gen_shape", TR["dryad"], "--extra", P("syn_shape.npz"))          # full method: small volumes requested
         seg("dryad_gen_freeshape", TR["dryad"], "--extra", P("syn_freeshape.npz"))  # ablation: new shapes, volume not steered
         seg("dryad_gen_realmask", TR["dryad"], "--extra", P("syn_realmask.npz"))    # ablation: no mask stage (real masks)
+    if a.set == "baselines":
+        src = "ds in ('Dryad','CC359')"
+        # 1. deformation-only augmentation in the style of BrainAug (no generative model)
+        run("deform", "--data", a.data, "--select", TR["dryad"], "--k", 6, "--out", P("deform_dryad.npz"), makes=P("deform_dryad.npz"))
+        run("deform", "--data", a.data, "--select", TR["dryad"], "--k", 6, "--shrink", "0.05,0.6", "--out", P("deform_dryad_shrink.npz"), makes=P("deform_dryad_shrink.npz"))
+        seg("dryad", TR["dryad"])
+        seg("dryad_deform", TR["dryad"], "--extra", P("deform_dryad.npz"))                # symmetric changes, paper defaults
+        seg("dryad_deform_shrink", TR["dryad"], "--extra", P("deform_dryad_shrink.npz"))  # shrinkage only
+        # 2. our generator with protocol conditioning switched off (volume is still steered); same image stage as the full method
+        run("train_gen", "--stage", "mask", "--data", a.data, "--out", a.out, "--name", "gen_mask_noharp_noproto", "--train", src, "--no_protocol", *gen_it)
+        run("train_gen", "--stage", "image", "--data", a.data, "--out", a.out, "--name", "gen_image_noharp", "--train", src, *gen_it)
+        run("sample", "--mask_ckpt", P("gen_mask_noharp_noproto.pt"), "--image_ckpt", P("gen_image_noharp.pt"), "--n", n_syn, "--steps", steps,
+            "--volume", "2200,4200", "--styles", "Dryad", "--out", P("syn_noproto.npz"), makes=P("syn_noproto.npz"))
+        seg("dryad_gen_noproto", TR["dryad"], "--extra", P("syn_noproto.npz"))
     print("\nset", a.set, "finished")
 
 

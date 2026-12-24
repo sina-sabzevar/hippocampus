@@ -23,7 +23,8 @@ SHAPE = (48, 64, 48)
 
 def load_model(path, dev):
     s = torch.load(path, map_location=dev)
-    m = build(s["stage"], s["base"]).to(dev); m.load_state_dict(s["ema"]); return m.eval()
+    m = build(s["stage"], s["base"]).to(dev); m.load_state_dict(s["ema"])
+    m.no_protocol = bool(s.get("no_protocol", False)); return m.eval()
 
 
 def main():
@@ -63,7 +64,8 @@ def main():
                 z = (np.log(targets) - LOGVOL_MEAN) / LOGVOL_SD; sc = np.stack([z, np.ones(b)], 1)
             else:
                 targets = np.zeros(b); sc = np.zeros((b, 2))
-            classes = [torch.full((b,), index(PROTOCOLS, a.protocol), device=dev),
+            protocol = "" if mask_model.no_protocol else a.protocol   # a model trained without protocol cannot be steered by it
+            classes = [torch.full((b,), index(PROTOCOLS, protocol), device=dev),
                        torch.full((b,), index(DIAGNOSES, a.diagnosis), device=dev)]
             with torch.autocast(dev, enabled=dev == "cuda"):
                 s = sample(mask_model, (b, 1) + SHAPE, None, classes, torch.tensor(sc, dtype=torch.float32, device=dev),

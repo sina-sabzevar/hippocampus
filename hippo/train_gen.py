@@ -32,6 +32,7 @@ def main():
     ap.add_argument("--drop", type=float, default=0.15, help="chance of hiding each condition (for guidance)")
     ap.add_argument("--save_every", type=int, default=500); ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--threads", type=int, default=0)
+    ap.add_argument("--no_protocol", action="store_true", help="ablation: the mask stage never sees the labelling protocol")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     ckpt = os.path.join(a.out, f"{a.name}.pt")
@@ -60,7 +61,7 @@ def main():
 
     def save():
         torch.save(dict(net=net.state_dict(), ema=ema.state_dict(), opt=opt.state_dict(), step=step,
-                        stage=a.stage, base=a.base, train=a.train), ckpt + ".tmp")
+                        stage=a.stage, base=a.base, train=a.train, no_protocol=a.no_protocol), ckpt + ".tmp")
         os.replace(ckpt + ".tmp", ckpt)
 
     t0 = time.time(); net.train()
@@ -69,7 +70,7 @@ def main():
         hide = lambda: torch.tensor(rng.random(a.bs) < a.drop)
         if a.stage == "mask":
             x0, cond = S[j].to(dev), None
-            p = torch.where(hide(), len(PROTOCOLS), proto[j]); d = torch.where(hide(), len(DIAGNOSES), diag[j])
+            p = torch.where(hide() | a.no_protocol, len(PROTOCOLS), proto[j]); d = torch.where(hide(), len(DIAGNOSES), diag[j])
             keep = (~hide()).float()
             classes, scalars = [p.to(dev), d.to(dev)], torch.stack([vol[j] * keep, keep], 1).to(dev)
         else:

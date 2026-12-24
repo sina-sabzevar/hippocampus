@@ -17,6 +17,7 @@ https://colab.research.google.com/github/sina-sabzevar/hippocampus/blob/claude/p
 | `hippo/data.py` | Build one cached array file from the four preprocessed dataset folders |
 | `hippo/seg.py` | Train a 3D U-Net segmenter on chosen cases, test on all validation and test cases |
 | `hippo/atrophy.py` | Simulated shrinkage of real image and label pairs (baseline for the generator) |
+| `hippo/deform.py` | Baseline: divergence-driven diffeomorphic volume change in the style of BrainAug |
 | `hippo/diffusion.py` | Conditional 3D diffusion model |
 | `hippo/train_gen.py` | Train the mask stage or the image stage of the generator |
 | `hippo/sample.py` | Generate synthetic image and label pairs |
